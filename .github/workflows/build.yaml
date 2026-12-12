@@ -1,0 +1,39 @@
+name: AVR ROM builds
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install AVR toolchain
+        run: sudo apt-get update && sudo apt-get install --yes clang lld llvm
+
+      - name: Build both AT90S1200 ROM variants
+        run: make
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: at90s1200-rom-variants
+          path: |
+            Flash_1MB_AT90S1200.bin
+            Flash_512KB_AT90S1200.bin
+          if-no-files-found: error
+
+      - name: Publish ROMs to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            Flash_1MB_AT90S1200.bin
+            Flash_512KB_AT90S1200.bin
+          fail_on_unmatched_files: true
