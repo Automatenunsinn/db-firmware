@@ -30,6 +30,24 @@
 .set FLASH_512KB, 0
 .endif
 
+/* AVR I/O register addresses. */
+.set IO_PIND,  0x10
+.set IO_DDRD,  0x11
+.set IO_PORTD, 0x12
+.set IO_PINB,  0x16
+.set IO_DDRB,  0x17
+.set IO_PORTB, 0x18
+.set IO_EECR,  0x1c
+.set IO_EEDR,  0x1d
+.set IO_EEAR,  0x1e
+.set IO_SREG,  0x3f
+.set IO_REG08, 0x08
+.set IO_REG21, 0x21
+.set IO_REG33, 0x33
+.set IO_REG35, 0x35
+.set IO_REG39, 0x39
+.set IO_REG3B, 0x3b
+
     .section .text,"ax",@progbits
     .global RESET
 
@@ -50,10 +68,10 @@ ANA_COMP:
 restore_idle_io:
     /* Restore BDM-facing GPIOs to the idle/safe direction state. */
     ldi	r30, 0x4
-    out	0x17, r30
+    out	IO_DDRB, r30
     ldi	r30, 0x0
-    out	0x11, r30
-    cbi	0x18, 0x6
+    out	IO_DDRD, r30
+    cbi	IO_PORTB, 0x6
     ret
 
 clear_bdm_high_word:
@@ -74,7 +92,7 @@ wait_bdm_dso_low:
 .L0024:
     dec	r28
     breq	.L002e
-    sbic	0x16, 0x3
+    sbic	IO_PINB, 0x3
     rjmp	.L0024
     clt
 
@@ -83,34 +101,34 @@ wait_bdm_dso_low:
 
 bdm_begin_serial_word:
     /* Begin a BDM serial word and sample the target response/status bit. */
-    cbi	0x18, 0x6
-    cbi	0x18, 0x7
-    in	r30, 0x16
+    cbi	IO_PORTB, 0x6
+    cbi	IO_PORTB, 0x7
+    in	r30, IO_PINB
     bst	r30, 0x3
-    sbi	0x18, 0x6
+    sbi	IO_PORTB, 0x6
     ret
 
 eeprom_read_dword:
     /* Read four sequential EEPROM bytes into the 32-bit BDM value registers. */
     rcall	eeprom_read_next_byte
-    in	r22, 0x1d
+    in	r22, IO_EEDR
     rcall	eeprom_read_next_byte
-    in	r23, 0x1d
+    in	r23, IO_EEDR
 
 eeprom_read_word:
     /* Read two sequential EEPROM bytes into r24:r17. */
     rcall	eeprom_read_next_byte
-    in	r24, 0x1d
+    in	r24, IO_EEDR
     rcall	eeprom_read_next_byte
-    in	r17, 0x1d
+    in	r17, IO_EEDR
     ret
 
 eeprom_read_next_byte:
     /* Wait for EEPROM idle, read EEAR=r19, then advance the EEPROM pointer. */
-    sbic	0x1c, 0x1
+    sbic	IO_EECR, 0x1
     rjmp	eeprom_read_next_byte
-    out	0x1e, r19
-    sbi	0x1c, 0x0
+    out	IO_EEAR, r19
+    sbi	IO_EECR, 0x0
     inc	r19
     ret
 
@@ -260,20 +278,20 @@ bdm_shift_word:
     ldi	r28, 0x8
 
 .L00f2:
-    cbi	0x18, 0x6
+    cbi	IO_PORTB, 0x6
     sec
-    sbis	0x16, 0x3
+    sbis	IO_PINB, 0x3
     clc
     rol	r27
     rol	r29
     brlo	.+4
-    cbi	0x18, 0x7
+    cbi	IO_PORTB, 0x7
     rjmp	.L0106
-    sbi	0x18, 0x7
+    sbi	IO_PORTB, 0x7
 
 .L0106:
     dec	r28
-    sbi	0x18, 0x6
+    sbi	IO_PORTB, 0x6
     brne	.L00f2
     sbrs	r31, 0x3
     rjmp	.L0118
@@ -285,7 +303,7 @@ bdm_shift_word:
 .L0118:
     /* Some BDM transactions keep the data direction asserted until cleanup. */
     sbrc	r31, 0x6
-    cbi	0x17, 0x7
+    cbi	IO_DDRB, 0x7
     ret
 
 delay_long:
@@ -308,11 +326,11 @@ capture_8_serial_bits:
     ldi	r28, 0x8
 
 .L0134:
-    sbi	0x12, 0x6
+    sbi	IO_PORTD, 0x6
     rcall	clear_bdm_high_word
-    in	r30, 0x10
+    in	r30, IO_PIND
     ror	r30
-    cbi	0x12, 0x6
+    cbi	IO_PORTD, 0x6
     ror	r27
     dec	r28
     brne	.L0134
@@ -320,69 +338,69 @@ capture_8_serial_bits:
 
 power_down_or_sleep:
     ldi	r30, 0x0
-    out	0x17, r30
-    out	0x18, r30
-    out	0x8, r30
-    out	0x39, r30
-    out	0x11, r30
+    out	IO_DDRB, r30
+    out	IO_PORTB, r30
+    out	IO_REG08, r30
+    out	IO_REG39, r30
+    out	IO_DDRD, r30
     ldi	r30, 0xc
-    out	0x12, r30
+    out	IO_PORTD, r30
     rcall	delay_long
-    sbic	0x10, 0x3
+    sbic	IO_PIND, 0x3
     rjmp	arm_wake_interrupt_and_sleep
     ldi	r30, 0xf
-    out	0x21, r30
+    out	IO_REG21, r30
     ldi	r30, 0x30
-    out	0x35, r30
+    out	IO_REG35, r30
     sleep
     rjmp	main_loop
 
 arm_wake_interrupt_and_sleep:
     ldi	r30, 0x7
-    out	0x21, r30
+    out	IO_REG21, r30
     ldi	r30, 0x30
-    out	0x35, r30
+    out	IO_REG35, r30
     ldi	r30, 0x40
-    out	0x3b, r30
+    out	IO_REG3B, r30
     sleep
     nop
 
 main_loop:
     /* Begin or redo MC68331 bring-up when target/power-good inputs permit it. */
     sei
-    sbis	0x16, 0x6
+    sbis	IO_PINB, 0x6
     rjmp	power_down_or_sleep
     ldi	r30, 0x5
-    out	0x33, r30
+    out	IO_REG33, r30
     ldi	r30, 0x2
-    out	0x39, r30
+    out	IO_REG39, r30
     ldi	r18, 0x1e
     ldi	r30, 0x13
-    out	0x8, r30
-    sbi	0x8, 0x3
+    out	IO_REG08, r30
+    sbi	IO_REG08, 0x3
     andi	r31, 0x83
     ldi	r30, 0x64
-    out	0x17, r30
-    sbi	0x18, 0x2
+    out	IO_DDRB, r30
+    sbi	IO_PORTB, 0x2
     rcall	delay_long
     ldi	r30, 0xd
-    out	0x12, r30
+    out	IO_PORTD, r30
     wdr
     ldi	r30, 0xf
-    out	0x21, r30
+    out	IO_REG21, r30
     rcall	delay_long
-    cbi	0x17, 0x5
+    cbi	IO_DDRB, 0x5
     rcall	clear_bdm_high_word
 
 wait_target_ready_1:
-    sbis	0x16, 0x5
+    sbis	IO_PINB, 0x5
     rjmp	wait_target_ready_1
 
 wait_target_ready_2:
-    sbis	0x16, 0x4
+    sbis	IO_PINB, 0x4
     rjmp	wait_target_ready_2
-    sbi	0x17, 0x7
-    cbi	0x18, 0x2
+    sbi	IO_DDRB, 0x7
+    cbi	IO_PORTB, 0x2
     ldi	r23, 0x8b
     rcall	bdm_write_system_register
     ldi	r22, 0x27
@@ -546,12 +564,12 @@ finish_bootstrap_programming:
 
 wait_for_target_after_program:
     wdr
-    sbis	0x16, 0x6
+    sbis	IO_PINB, 0x6
     rjmp	power_down_or_sleep
-    sbis	0x16, 0x4
+    sbis	IO_PINB, 0x4
     rjmp	wait_for_target_after_program
-    sbi	0x17, 0x7
-    sbi	0x17, 0x6
+    sbi	IO_DDRB, 0x7
+    sbi	IO_DDRB, 0x6
     ldi	r22, 0x21
     ldi	r23, 0x80
     rcall	bdm_send_command_no_wait
@@ -599,34 +617,34 @@ bootstrap_verified:
     rcall	bdm_send_value
     rcall	restore_idle_io
     ldi	r30, 0x64
-    out	0x17, r30
+    out	IO_DDRB, r30
     rcall	delay_long
-    cbi	0x17, 0x5
+    cbi	IO_DDRB, 0x5
     rcall	clear_bdm_high_word
 
 wait_target_handshake:
-    sbis	0x16, 0x5
+    sbis	IO_PINB, 0x5
     rjmp	wait_target_handshake
-    cbi	0x17, 0x6
+    cbi	IO_DDRB, 0x6
     rcall	delay_long
 
 run_monitor_loop:
-    sbis	0x16, 0x6
+    sbis	IO_PINB, 0x6
     rjmp	power_down_or_sleep
     wdr
-    sbis	0x16, 0x4
+    sbis	IO_PINB, 0x4
     rjmp	run_monitor_loop
     rjmp	main_loop
 
 int0_handler:
     /* Capture an external serial/status frame and keep recent decoded samples. */
-    sbic	0x10, 0x3
+    sbic	IO_PIND, 0x3
     rjmp	int0_abort
     clr	r30
-    out	0x12, r30
+    out	IO_PORTD, r30
     ldi	r30, 0x70
-    out	0x11, r30
-    sbi	0x12, 0x5
+    out	IO_DDRD, r30
+    sbi	IO_PORTD, 0x5
     rcall	clear_bdm_high_word
     rcall	capture_8_serial_bits
     rcall	capture_8_serial_bits
@@ -641,7 +659,7 @@ int0_handler:
     mov	r16, r27
     rcall	capture_8_serial_bits
     mov	r15, r27
-    cbi	0x12, 0x5
+    cbi	IO_PORTD, 0x5
     ror	r0
     bst	r16, 0x4
     bld	r0, 0x6
@@ -676,27 +694,27 @@ shift_capture_history:
 
 int0_done:
     ldi	r30, 0x0
-    out	0x3b, r30
+    out	IO_REG3B, r30
     reti
 
 int0_abort:
-    cbi	0x18, 0x2
+    cbi	IO_PORTB, 0x2
     rjmp	int0_done
 
 timer0_ovf_handler:
     /* Periodic timing pulse used by the external target handshake circuitry. */
-    in	r25, 0x3f
+    in	r25, IO_SREG
     dec	r18
     brne	timer0_done
-    sbi	0x11, 0x1
+    sbi	IO_DDRD, 0x1
 .if FLASH_512KB
     rcall	.-2782     /* 9-bit PC wraps to word address 0x0074 */
 .else
-    sbi	0x12, 0x1
+    sbi	IO_PORTD, 0x1
 .endif
 
 timer0_done:
-    out	0x3f, r25
+    out	IO_SREG, r25
     reti
 
 analog_comp_handler:
@@ -704,9 +722,9 @@ analog_comp_handler:
 .if FLASH_512KB
     rcall	.-3806     /* 9-bit PC wraps to word address 0x0077 */
 .else
-    cbi	0x12, 0x1
+    cbi	IO_PORTD, 0x1
 .endif
-    cbi	0x11, 0x1
+    cbi	IO_DDRD, 0x1
     ldi	r18, 0x1e
     reti
 
